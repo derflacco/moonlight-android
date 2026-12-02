@@ -556,6 +556,11 @@
             app:iconSpaceReserved="false" />
 
 
+        <Preference
+            android:key="back_buttons"
+            android:summary="@string/summary_back_buttons"
+            android:title="@string/title_back_buttons"
+            app:iconSpaceReserved="false" />
     </PreferenceCategory>
 
     <PreferenceCategory

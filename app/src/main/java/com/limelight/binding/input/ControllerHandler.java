@@ -767,6 +767,13 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         context.hasPaddles = MoonBridge.guessControllerHasPaddles(context.vendorId, context.productId);
         context.hasShare = MoonBridge.guessControllerHasShareButton(context.vendorId, context.productId);
 
+        // Buttons the user mapped to paddles in the Back buttons setting
+        context.paddleKey = PaddleMap.controllerKey(context.vendorId, context.productId, devName);
+        context.mappedPaddleFlags = prefConfig.paddleMap.paddleFlags(context.paddleKey);
+        if (context.mappedPaddleFlags != 0) {
+            LimeLog.info("User-mapped paddle flags: 0x" + Integer.toHexString(context.mappedPaddleFlags));
+        }
+
         if (prefConfig.enableDeviceRumble) {
             context.vibrator = deviceVibrator;
         } else {
@@ -2526,25 +2533,43 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         }
     }
 
-    public boolean handleButtonUp(KeyEvent event) {
-        InputDeviceContext context = getContextForEvent(event);
-        if (context == null) {
-            return true;
+    /**
+     * Sends a button the user mapped to a paddle as that paddle.
+     *
+     * @return true if the event was a mapped paddle and has been handled
+     */
+    private boolean handleMappedPaddle(InputDeviceContext context, KeyEvent event, boolean down) {
+        if (context.mappedPaddleFlags == 0) {
+            return false;
         }
 
-        int keyCode = handleRemapping(context, event);
-        if (keyCode < 0) {
-            return (keyCode == REMAP_CONSUME);
+        int paddle = prefConfig.paddleMap.paddleFor(context.paddleKey, event.getKeyCode(), event.getScanCode());
+        if (paddle == 0) {
+            return false;
         }
 
-        if (prefConfig.flipFaceButtons) {
-            keyCode = handleFlipFaceButtons(keyCode);
+        if (down) {
+            context.inputMap |= PaddleMap.flagForPaddle(paddle);
+        }
+        else {
+            waitForMinimumButtonDownTime(event);
+            context.inputMap &= ~PaddleMap.flagForPaddle(paddle);
+        }
+        sendControllerInputPacket(context);
+
+        if (!down && context.pendingExit && context.inputMap == 0) {
+            // All buttons from the quit combo are lifted. Finish the activity now.
+            activityContext.finish();
         }
 
+        return true;
+    }
+
+    private void waitForMinimumButtonDownTime(KeyEvent upEvent) {
         // If the button hasn't been down long enough, sleep for a bit before sending the up event
         // This allows "instant" button presses (like OUYA's virtual menu button) to work. This
         // path should not be triggered during normal usage.
-        int buttonDownTime = (int)(event.getEventTime() - event.getDownTime());
+        int buttonDownTime = (int)(upEvent.getEventTime() - upEvent.getDownTime());
         if (buttonDownTime < ControllerHandler.MINIMUM_BUTTON_DOWN_TIME_MS)
         {
             // Since our sleep time is so short (<= 25 ms), it shouldn't cause a problem doing this
@@ -2560,6 +2585,28 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 Thread.currentThread().interrupt();
             }
         }
+    }
+
+    public boolean handleButtonUp(KeyEvent event) {
+        InputDeviceContext context = getContextForEvent(event);
+        if (context == null) {
+            return true;
+        }
+
+        if (handleMappedPaddle(context, event, false)) {
+            return true;
+        }
+
+        int keyCode = handleRemapping(context, event);
+        if (keyCode < 0) {
+            return (keyCode == REMAP_CONSUME);
+        }
+
+        if (prefConfig.flipFaceButtons) {
+            keyCode = handleFlipFaceButtons(keyCode);
+        }
+
+        waitForMinimumButtonDownTime(event);
 
         switch (keyCode) {
         case KeyEvent.KEYCODE_BUTTON_MODE:
@@ -2776,6 +2823,10 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     public boolean handleButtonDown(KeyEvent event) {
         InputDeviceContext context = getContextForEvent(event);
         if (context == null) {
+            return true;
+        }
+
+        if (handleMappedPaddle(context, event, true)) {
             return true;
         }
 
@@ -3258,6 +3309,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         public boolean hasPaddles;
         public boolean hasShare;
         public boolean needsClickpadEmulation;
+        public String paddleKey;
+        public int mappedPaddleFlags;
 
         // Used for OUYA bumper state tracking since they force all buttons
         // up when the OUYA button goes down. We watch the last time we get
@@ -3357,6 +3410,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                         ControllerPacket.PADDLE3_FLAG |
                         ControllerPacket.PADDLE4_FLAG;
             }
+            supportedButtonFlags |= mappedPaddleFlags;
             if (hasShare) {
                 supportedButtonFlags |= ControllerPacket.MISC_FLAG;
             }
