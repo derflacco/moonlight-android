@@ -1322,6 +1322,11 @@ public class StreamSettings extends AppCompatActivity {
             AppCompatActivity activity = (AppCompatActivity) requireActivity();
             PackageManager pm = activity.getPackageManager();
 
+            findPreference("back_buttons").setOnPreferenceClickListener(preference -> {
+                startActivity(new Intent(getActivity(), BackButtonsActivity.class));
+                return true;
+            });
+
             // hide on-screen controls category on non touch screen devices
             if (!pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {
                 PreferenceCategory category = findPreference("category_onscreen_controls");
