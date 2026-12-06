@@ -767,11 +767,14 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         context.hasPaddles = MoonBridge.guessControllerHasPaddles(context.vendorId, context.productId);
         context.hasShare = MoonBridge.guessControllerHasShareButton(context.vendorId, context.productId);
 
-        // Buttons the user mapped to paddles in the Back buttons setting
-        context.paddleKey = PaddleMap.controllerKey(context.vendorId, context.productId, devName);
-        context.mappedPaddleFlags = prefConfig.paddleMap.paddleFlags(context.paddleKey);
-        if (context.mappedPaddleFlags != 0) {
-            LimeLog.info("User-mapped paddle flags: 0x" + Integer.toHexString(context.mappedPaddleFlags));
+        // Buttons the user mapped to paddles in the Back buttons setting. This is
+        // opt-in: with the option off, mappedPaddleFlags stays 0 and no input changes.
+        if (prefConfig.enableBackButtonMapping) {
+            context.paddleKey = PaddleMap.controllerKey(context.vendorId, context.productId, devName);
+            context.mappedPaddleFlags = prefConfig.paddleMap.paddleFlags(context.paddleKey);
+            if (context.mappedPaddleFlags != 0) {
+                LimeLog.info("User-mapped paddle flags: 0x" + Integer.toHexString(context.mappedPaddleFlags));
+            }
         }
 
         if (prefConfig.enableDeviceRumble) {
@@ -2539,7 +2542,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
      * @return true if the event was a mapped paddle and has been handled
      */
     private boolean handleMappedPaddle(InputDeviceContext context, KeyEvent event, boolean down) {
-        if (context.mappedPaddleFlags == 0) {
+        if (!prefConfig.enableBackButtonMapping || context.mappedPaddleFlags == 0) {
             return false;
         }
 
